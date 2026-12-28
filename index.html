@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ماشین حساب ساده</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #eef2f7;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      direction: rtl;
+      padding: 16px;
+    }
+
+    .calculator {
+      width: 100%;
+      max-width: 360px;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 16px 40px rgba(30, 41, 59, 0.12);
+    }
+
+    h1 {
+      font-size: 16px;
+      font-weight: 600;
+      color: #64748b;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+
+    .screen {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+      min-height: 104px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: flex-start;
+      text-align: left;
+      overflow: hidden;
+    }
+
+    .expression {
+      font-size: 15px;
+      color: #94a3b8;
+      min-height: 22px;
+      direction: ltr;
+      width: 100%;
+    }
+
+    .display {
+      font-size: 38px;
+      font-weight: 600;
+      color: #0f172a;
+      width: 100%;
+      direction: ltr;
+      white-space: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .display::-webkit-scrollbar { display: none; }
+    .display.error { color: #dc2626; font-size: 20px; }
+
+    .keys {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    button {
+      height: 62px;
+      border: none;
+      border-radius: 12px;
+      font-size: 20px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #f1f5f9;
+      color: #1e293b;
+      transition: transform 0.08s ease, background 0.15s ease;
+      user-select: none;
+    }
+    button:hover { background: #e2e8f0; }
+    button:active { transform: scale(0.96); }
+
+    button.function { background: #e2e8f0; color: #334155; }
+    button.function:hover { background: #cbd5e1; }
+    button.operator { background: #dbeafe; color: #1d4ed8; }
+    button.operator:hover { background: #bfdbfe; }
+    button.equals { background: #2563eb; color: #ffffff; grid-column: span 2; }
+    button.equals:hover { background: #1d4ed8; }
+
+    .hint {
+      margin-top: 14px;
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+    }
+
+    @media (max-width: 380px) {
+      .display { font-size: 30px; }
+      button { height: 56px; font-size: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="calculator">
+    <h1>ماشین حساب</h1>
+
+    <div class="screen">
+      <div class="expression" id="expression"></div>
+      <div class="display" id="display">0</div>
+    </div>
+
+    <div class="keys">
+      <button class="function" data-action="clear">AC</button>
+      <button class="function" data-action="backspace">⌫</button>
+      <button class="function" data-action="percent">%</button>
+      <button class="operator" data-operator="÷">÷</button>
+
+      <button data-digit="7">7</button>
+      <button data-digit="8">8</button>
+      <button data-digit="9">9</button>
+      <button class="operator" data-operator="×">×</button>
+
+      <button data-digit="4">4</button>
+      <button data-digit="5">5</button>
+      <button data-digit="6">6</button>
+      <button class="operator" data-operator="−">−</button>
+
+      <button data-digit="1">1</button>
+      <button data-digit="2">2</button>
+      <button data-digit="3">3</button>
+      <button class="operator" data-operator="+">+</button>
+
+      <button data-digit="0">0</button>
+      <button data-action="decimal">.</button>
+      <button class="equals" data-action="equals">=</button>
+    </div>
+
+    <p class="hint">از صفحه‌کلید هم می‌توانید استفاده کنید</p>
+  </main>
+
+  <script>
+    const displayEl = document.getElementById('display');
+    const expressionEl = document.getElementById('expression');
+
+    let input = '0';
+    let storedValue = null;
+    let pendingOperator = null;
+    let awaitingNewInput = false;
+    let error = false;
+
+    function format(value) {
+      if (!Number.isFinite(value)) return 'خطا';
+      const rounded = Number(value.toPrecision(12));
+      return rounded.toLocaleString('en-US', { maximumFractionDigits: 10 });
+    }
+
+    function render() {
+      displayEl.textContent = error ? input : (input.endsWith('.') ? input : format(Number(input)));
+      displayEl.classList.toggle('error', error);
+      expressionEl.textContent = pendingOperator && storedValue !== null
+        ? `${format(storedValue)} ${pendingOperator}`
+        : '';
+    }
+
+    function reset() {
+      input = '0';
+      storedValue = null;
+      pendingOperator = null;
+      awaitingNewInput = false;
+      error = false;
+      render();
+    }
+
+    function enterDigit(digit) {
+      if (error) reset();
+      if (awaitingNewInput || input === '0') {
+        input = digit;
+        awaitingNewInput = false;
+      } else if (input.replace('-', '').length < 14) {
+        input += digit;
+      }
+      render();
+    }
+
+    function enterDecimal() {
+      if (error) reset();
+      if (awaitingNewInput) {
+        input = '0.';
+        awaitingNewInput = false;
+      } else if (!input.includes('.')) {
+        input += '.';
+      }
+      render();
+    }
+
+    function backspace() {
+      if (error) return reset();
+      if (awaitingNewInput) return;
+      input = input.length > 1 ? input.slice(0, -1) : '0';
+      if (input === '-') input = '0';
+      render();
+    }
+
+    function compute(a, b, operator) {
+      switch (operator) {
+        case '+': return a + b;
+        case '−': return a - b;
+        case '×': return a * b;
+        case '÷': return b === 0 ? null : a / b;
+        default: return b;
+      }
+    }
+
+    function chooseOperator(operator) {
+      if (error) return;
+      if (pendingOperator && awaitingNewInput) {
+        pendingOperator = operator;
+        render();
+        return;
+      }
+      if (pendingOperator && storedValue !== null) {
+        const result = compute(storedValue, Number(input), pendingOperator);
+        if (result === null || !Number.isFinite(result)) {
+          input = 'خطا: تقسیم بر صفر';
+          error = true;
+          storedValue = null;
+          pendingOperator = null;
+          render();
+          return;
+        }
+        input = String(Number(result.toPrecision(12)));
+      }
+      storedValue = Number(input);
+      pendingOperator = operator;
+      awaitingNewInput = true;
+      render();
+    }
+
+    function equals() {
+      if (error) return;
+      if (pendingOperator && storedValue !== null) {
+        const second = awaitingNewInput ? storedValue : Number(input);
+        const result = compute(storedValue, second, pendingOperator);
+        if (result === null || !Number.isFinite(result)) {
+          input = 'خطا: تقسیم بر صفر';
+          error = true;
+          storedValue = null;
+          pendingOperator = null;
+          render();
+          return;
+        }
+        const fullExpression = `${format(storedValue)} ${pendingOperator} ${format(second)} =`;
+        input = String(Number(result.toPrecision(12)));
+        storedValue = null;
+        pendingOperator = null;
+        awaitingNewInput = true;
+        render();
+        expressionEl.textContent = fullExpression;
+      }
+    }
+
+    function percent() {
+      if (error) return;
+      input = String(Number(input) / 100);
+      awaitingNewInput = false;
+      render();
+    }
+
+    const keyMap = {
+      '+': '+', '-': '−', '*': '×', '/': '÷',
+      'Enter': '=', '=': '=', 'Backspace': 'backspace',
+      'Escape': 'clear', 'Delete': 'clear', '%': 'percent', '.': 'decimal', ',': 'decimal'
+    };
+
+    document.querySelector('.keys').addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.digit !== undefined) enterDigit(button.dataset.digit);
+      else if (button.dataset.operator) chooseOperator(button.dataset.operator);
+      else {
+        switch (button.dataset.action) {
+          case 'clear': reset(); break;
+          case 'backspace': backspace(); break;
+          case 'decimal': enterDecimal(); break;
+          case 'percent': percent(); break;
+          case 'equals': equals(); break;
+        }
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (/^[0-9]$/.test(event.key)) {
+        enterDigit(event.key);
+      } else if (keyMap[event.key]) {
+        event.preventDefault();
+        const action = keyMap[event.key];
+        if (['+', '−', '×', '÷'].includes(action)) chooseOperator(action);
+        else if (action === '=') equals();
+        else if (action === 'backspace') backspace();
+        else if (action === 'clear') reset();
+        else if (action === 'percent') percent();
+        else if (action === 'decimal') enterDecimal();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
